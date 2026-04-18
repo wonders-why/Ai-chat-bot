@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Luna — AI Companion</title>
+  <meta name="description" content="A personal AI companion with long-term memory, powered by Groq LLaMA." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,600;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- Animated background orbs -->
+  <div class="bg-orbs">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <!-- Splash / Character Select -->
+  <div id="splash" class="splash">
+    <div class="splash-card">
+      <div class="splash-logo">
+        <div class="logo-ring"></div>
+        <div class="logo-dot"></div>
+      </div>
+      <h1 class="splash-title">AI Companion</h1>
+      <p class="splash-subtitle">A personal chatbot with long-term memory</p>
+
+      <div class="splash-form">
+        <label class="form-label" for="characterSelect">Choose who you want to talk to</label>
+        <div class="select-wrapper">
+          <select id="characterSelect" class="form-select">
+            <option value="">Loading characters…</option>
+          </select>
+          <span class="select-arrow">▾</span>
+        </div>
+        <button id="startBtn" class="start-btn" onclick="startChat()">
+          <span class="btn-text">Start Conversation</span>
+          <span class="btn-icon">→</span>
+        </button>
+      </div>
+
+      <p class="splash-credit">Powered by Groq · LLaMA 3.3 70B</p>
+    </div>
+  </div>
+
+  <!-- Main Chat UI -->
+  <div id="app" class="app hidden">
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="avatar-wrap">
+          <div class="avatar" id="sidebarAvatar">L</div>
+          <div class="avatar-status"></div>
+        </div>
+        <div class="sidebar-info">
+          <h2 id="sidebarName">Luna</h2>
+          <span class="status-text">● Active now</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-btn active" id="navChat" onclick="switchTab('chat')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+          Chat
+        </button>
+        <button class="nav-btn" id="navMemory" onclick="switchTab('memory')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 100 20A10 10 0 0012 2zm0 0v20M2 12h20"/></svg>
+          Memories
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="footer-btn" onclick="clearSession()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg>
+          New Session
+        </button>
+        <button class="footer-btn" onclick="goHome()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          Switch Character
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main">
+
+      <!-- Chat Tab -->
+      <div id="tabChat" class="tab-content active">
+        <div class="chat-header">
+          <button class="menu-btn" id="menuBtn" onclick="toggleSidebar()">
+            <span></span><span></span><span></span>
+          </button>
+          <div class="chat-header-info">
+            <div class="avatar sm" id="headerAvatar">L</div>
+            <div>
+              <span id="headerName">Luna</span>
+              <span class="typing-indicator hidden" id="typingIndicator">
+                <span></span><span></span><span></span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="messages" id="messages">
+          <div class="welcome-msg" id="welcomeMsg">
+            <div class="welcome-icon">✦</div>
+            <p>This is the beginning of your conversation.<br/>Say something to get started.</p>
+          </div>
+        </div>
+
+        <div class="input-bar">
+          <div class="input-wrap">
+            <textarea
+              id="msgInput"
+              class="msg-input"
+              placeholder="Type a message…"
+              rows="1"
+              onkeydown="handleKey(event)"
+              oninput="autoResize(this)"
+            ></textarea>
+            <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
+            </button>
+          </div>
+          <p class="input-hint">Press <kbd>Enter</kbd> to send · <kbd>Shift+Enter</kbd> for new line</p>
+        </div>
+      </div>
+
+      <!-- Memory Tab -->
+      <div id="tabMemory" class="tab-content hidden">
+        <div class="memory-header">
+          <h2>Memories</h2>
+          <p>Facts <span id="currentCharName">Luna</span> has learned about you</p>
+        </div>
+
+        <div class="memory-body">
+          <div class="add-memory-form">
+            <input type="text" id="newFactInput" class="memory-input" placeholder="Add a memory manually…" />
+            <button class="add-memory-btn" onclick="addMemory()">Add</button>
+          </div>
+
+          <div id="memoryList" class="memory-list">
+            <div class="memory-empty">No memories yet. Start chatting!</div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

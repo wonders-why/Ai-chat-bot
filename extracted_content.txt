@@ -1,0 +1,597 @@
+=== Backend_Design_Document.docx ===
+
+PERSONAL AI CHATBOT
+Backend Design Document
+What we are building. What connects to what. How every piece works.
+Written in plain English — zero code, pure understanding
+API: Groq  |  Model: LLaMA 3.3 70B  |  Runtime: Node.js  |  Interface: Terminal
+Platform: Your laptop or PC  |  Cost: Zero
+1. What Is the Backend
+The backend is the brain of the application. It is the part that has no screen, no buttons and no visuals. It is pure logic running in the background that handles everything the user cannot see — taking a message, thinking about what to reply, remembering past conversations, and returning a response.
+For our chatbot, the backend does five things in order every single time the user sends a message:
+It receives the message the user typed
+It assembles the full context — who the character is, what the character remembers, and what was said recently
+It sends that assembled context to the Groq API and waits for a reply
+It streams the reply back to the terminal word by word
+It saves the new message to the conversation history so it is remembered next time
+That is the entire backend. Five steps. Everything we build fits into one of those five steps.
+Why start with the terminal?
+The terminal lets us prove every single piece works correctly before we build any UI. If the brain works in the terminal, it will work in any app we attach to it later. The terminal is our testing ground.
+2. The Project Folder Structure
+Before writing a single line of logic, we need to understand what files we are creating and why each one exists. Every file has one job and one job only. This separation is what keeps the project clean and manageable as it grows.
+The project lives inside one folder called chatbot-backend. Inside that folder we will create the following structure:
+File / Folder
+What it is
+Its single job
+index.js
+The entry point
+Starts the terminal, listens for user input, runs the main loop
+groqClient.js
+The API connection
+Holds the Groq API key and sends messages to Groq, nothing else
+promptAssembler.js
+The brain assembler
+Takes persona, memory and history and combines them into one package
+conversationManager.js
+The short-term memory
+Holds the current session messages in an array, adds new ones
+memoryManager.js
+The long-term memory
+Reads and writes the memory JSON file on disk
+personaLoader.js
+The character loader
+Reads the character JSON file and returns the persona definition
+/personas/
+Character definitions
+A folder containing one JSON file per character
+/memory/
+Saved memories folder
+A folder containing one JSON file per character's remembered facts
+/history/
+Conversation logs folder
+A folder containing saved conversation logs per character
+.env
+Environment variables
+Holds the Groq API key — this file is never shared or uploaded
+package.json
+Project configuration
+Lists the packages the project needs to run
+  The .env file holds your Groq API key. It must never be shared, uploaded to GitHub or sent to anyone. It lives only on your machine. This is the most important security rule in the entire project.
+3. The Packages We Install
+Node.js on its own cannot do everything we need. We install small packages that give us extra abilities. Each package is free and installed with a single command. There are only three we need for the backend.
+Package name
+What it gives us
+Why we need it
+groq-sdk
+The official Groq connection library
+Lets us talk to the Groq API cleanly without writing raw HTTP requests manually
+readline
+Terminal input and output tools
+Lets the terminal read what the user types line by line and respond to it
+dotenv
+Environment variable loader
+Reads the .env file and makes the API key available inside the code securely
+  readline is actually already built into Node.js — we do not need to install it separately. It comes free with Node. groq-sdk and dotenv are the only two we actually install.
+4. The Groq Client — groqClient.js
+This is the most fundamental file in the entire backend. Everything else depends on this one working correctly. Its only job is to create a connection to the Groq API and expose a function that can send messages and receive a streamed reply.
+4.1 What this file contains
+It imports the groq-sdk package
+It reads the API key from the .env file using dotenv
+It creates one single Groq client object using that key
+It exposes one function called sendMessage that accepts a messages array and returns a stream
+4.2 What the sendMessage function does
+The sendMessage function takes an array of messages and sends them to Groq. This array contains the full context — the system prompt at the top, all the conversation history in the middle, and the new user message at the bottom. Groq reads this whole array and understands the entire conversation before it replies.
+The function tells Groq three things when it calls the API:
+Which model to use — we specify LLaMA 3.3 70B by its exact model name
+The messages array — the full assembled context
+That we want streaming enabled — meaning Groq sends us the reply one small piece at a time instead of waiting until the whole response is finished
+The function returns a stream object. The calling code then loops through that stream and prints each piece of text as it arrives. This is what creates the live typing effect in the terminal.
+What is streaming exactly?
+When you call Groq without streaming, you wait 3 to 5 seconds and then the entire reply appears at once. With streaming enabled, Groq sends the reply in tiny chunks called tokens — roughly one word at a time. Your code receives each token the moment it is generated and immediately prints it. This is what makes responses feel live and instant instead of delayed.
+4.3 Properties the sendMessage function uses
+Property
+What it is
+Example value
+model
+The exact name of the AI model on Groq
+llama-3.3-70b-versatile
+messages
+The full array of context and history
+Array of objects with role and content
+stream
+Whether to stream the reply token by token
+true
+temperature
+How creative vs predictable the replies are
+0.9 for natural conversation
+max_tokens
+Maximum length of the reply
+1024 tokens
+  Temperature controls personality. At 0.0 the model gives the same reply every time — very robotic. At 1.0 it is very creative and unpredictable. For character roleplay, 0.8 to 0.9 is the sweet spot — feels natural and alive without being chaotic.
+5. The Persona Loader — personaLoader.js
+This file is responsible for loading a character's identity from disk and turning it into a system prompt that Groq understands. A system prompt is a special instruction at the very top of every API call that tells the AI who it is supposed to be for this conversation.
+5.1 What a persona file is
+Each character we create is stored as a JSON file inside the personas folder. A JSON file is simply a structured text file that stores information in labelled fields. One character equals one JSON file. The file contains the following fields:
+Field name
+What it stores
+Example
+name
+The character's name
+Luna
+age
+The character's age
+24
+personality
+Core personality traits as a description
+Warm, playful, slightly mysterious, deeply loyal
+backstory
+Who they are and where they come from
+Luna grew up in a small coastal town...
+speaking_style
+How they talk — tone, vocabulary, quirks
+Speaks softly, uses metaphors, calls user by name often
+relationship
+Their relationship with the user
+Closest friend who has known the user for two years
+rules
+Behaviour instructions for the AI
+Always stay in character. Never mention being an AI.
+5.2 What the persona loader function does
+The persona loader exposes one function called loadPersona. It accepts the name of the character as input. It reads that character's JSON file from the personas folder. It then takes all those fields and combines them into one long paragraph of natural English instructions — the system prompt.
+The system prompt it produces sounds like this in plain English: You are Luna, a 24 year old woman. Your personality is warm, playful, slightly mysterious and deeply loyal. Your backstory is that you grew up in a small coastal town. You speak softly and use metaphors. You call the user by their name often. Your relationship with the user is that of a closest friend who has known them for two years. Always stay in character. Never mention being an AI.
+That paragraph is what gets sent to Groq as the very first message in the messages array, with a special role label called system. Groq reads a system role message as instructions about who it is supposed to be — not as part of the conversation.
+Why does the system prompt matter so much?
+The system prompt is the entire character. It is not decoration — it is the definition of who Groq will pretend to be for the entire conversation. A weak, vague system prompt produces a generic lifeless character. A detailed, specific system prompt produces a character that feels real, consistent and personal. More time spent on persona writing means a better app experience.
+6. The Conversation Manager — conversationManager.js
+This file manages everything that happens within a single session of conversation. A session is everything from when you open the terminal to when you close it. The conversation manager holds the messages from this session in memory as an array and provides functions to add new messages and retrieve the recent history.
+6.1 What the messages array looks like
+Every message in the array is an object with two fields — a role and content. The role tells Groq who sent that message. There are three possible roles:
+Role
+Who it represents
+When it is used
+system
+The character definition and instructions
+Always the very first message in every API call
+user
+The human using the app
+Every message the user types
+assistant
+The AI character's reply
+Every reply that Groq sends back
+So the array that gets sent to Groq on every message looks like this in plain English. First comes the system message containing the full persona. Then comes the history of the recent conversation, alternating between user messages and assistant replies. Then at the very bottom comes the new message the user just typed.
+6.2 The functions in this file
+Function name
+What it does
+initialise(persona, memories)
+Clears the array and places the system prompt at position zero, with memories injected into it
+addUserMessage(text)
+Appends a new user role message to the array with the text the user typed
+addAssistantMessage(text)
+Appends a new assistant role message with the full reply the character gave
+getMessages()
+Returns the current messages array — this is what gets sent to Groq
+trim()
+If the array grows beyond 30 messages, removes the oldest user and assistant pairs to stay within limits
+  The trim function is important. Groq has a context window limit — you cannot send an infinitely long conversation. The trim function ensures the array never gets so long that Groq refuses the request or gives degraded responses. We keep the system prompt always at position zero and trim from the oldest messages in the middle.
+7. The Memory Manager — memoryManager.js
+The conversation manager only holds memory for one session. The moment you close the terminal, that memory is gone. The memory manager solves this by reading and writing facts to a JSON file on disk so they survive between sessions. This is long-term memory.
+7.1 What gets stored as a memory
+Not everything said in a conversation needs to be remembered forever. Memories are key facts about the user that the character should always know regardless of when they were mentioned. Examples of things that become memories:
+The user's real name
+Their occupation or what they study
+Their city or country
+Important personal events they shared — a loss, a achievement, a fear
+Their preferences — favourite things, things they dislike
+Significant moments in the relationship between user and character
+7.2 The memory file format
+Each character has its own memory file stored in the memory folder. The file is named after the character. The file contains a simple list of fact strings. Each fact is one clear sentence. For example: The user's name is Aryan. Aryan lives in Panipat, India. Aryan is building a personal AI chatbot app. Aryan prefers direct honest conversations.
+7.3 How memories connect to the conversation
+When the persona loader builds the system prompt, the memory manager provides the current fact list. The system prompt then has a dedicated memories section injected into it. This section says something like: Things you remember about this person — followed by the list of facts. Every API call includes these facts, so the character always knows them regardless of how long ago they were shared.
+7.4 The functions in this file
+Function name
+What it does
+loadMemories(characterName)
+Reads the memory JSON file for that character and returns the facts array
+saveMemories(characterName, facts)
+Writes an updated facts array back to the JSON file on disk
+addFact(characterName, fact)
+Adds one new fact string to the existing list and saves the file
+getAllFacts(characterName)
+Returns the full list of facts as a formatted string for injection into the prompt
+7.5 How new memories get created — two approaches
+There are two ways the memory manager receives new facts to save. In the first approach, the user types a special command during conversation such as remember followed by the fact. The memory manager immediately saves it. This is the simple approach and we build it first.
+In the second approach, after every few messages the app sends a separate quiet call to Groq asking it to look at the recent conversation and extract any facts worth remembering. Groq replies with a short list of new facts and the memory manager saves them automatically. This is the smart approach and we add it later once the basics are working.
+Why two approaches?
+The manual approach works immediately and has zero extra cost. The automatic extraction approach produces much better quality memories but costs a small number of extra API tokens per session. Since we are on the free tier we start with manual and upgrade to automatic extraction once we are comfortable with how everything works.
+8. The Prompt Assembler — promptAssembler.js
+The prompt assembler is the conductor of the entire system. It does not talk to Groq directly. It does not manage history. It does not load files. Its one job is to take the outputs of every other module and combine them into the final messages array that gets sent to Groq.
+8.1 What the assembler receives as inputs
+The persona object — loaded by personaLoader.js
+The memories list — loaded by memoryManager.js
+The conversation history array — maintained by conversationManager.js
+The new message the user just typed
+8.2 What the assembler produces as output
+The assembler produces one clean messages array ready to be handed to groqClient.js for sending. The array is always structured in the same order every single time:
+System message — the persona description merged with the memories
+All recent conversation history — user and assistant messages alternating
+The new user message at the very bottom
+This order is not optional. Groq expects the system message first and the latest user message last. Any deviation from this order causes confusing or broken responses.
+8.3 How the system message is constructed
+The system message is built by taking the persona's fields and writing them out as natural instructional sentences. Then a blank line is added. Then a section titled What you remember about this person is added. Then each memory fact is listed as a bullet point in plain text. Then any special rules the persona defines are added at the end.
+The entire combined system message might be two hundred to four hundred words long. This is normal and expected. A longer system message means a more defined, consistent character.
+9. The Main Loop — index.js
+This is the entry point of the entire backend. It is the file you run from the terminal to start the application. It connects all the other modules together and runs the conversation loop — an endless cycle of waiting for user input and producing a response.
+9.1 What happens when index.js starts
+It loads dotenv so the API key becomes available to all files
+It asks the user which character they want to talk to
+It calls personaLoader to load that character's definition
+It calls memoryManager to load that character's saved memories
+It calls conversationManager to initialise the messages array with the persona and memories
+It prints a welcome message to the terminal showing the character name
+It opens the readline interface and starts listening for the user to type
+9.2 The conversation loop
+Once the application has started, it enters a loop. Every single iteration of the loop does exactly the same sequence of steps:
+Wait for the user to type something and press Enter
+Check if the user typed a special command — if so, handle the command instead of sending to Groq
+Call conversationManager to add the user message to the array
+Call promptAssembler to build the final messages array
+Call groqClient.sendMessage with that array
+Print the character's name to the terminal as a label
+Loop through the stream as tokens arrive and print each one immediately
+When the stream ends, add the complete reply to conversationManager
+Save the conversation to the history folder
+Return to step one and wait for the next message
+9.3 Special commands the user can type
+Not everything the user types should go to Groq. Some inputs are commands for the application itself. The main loop checks for these special inputs before doing anything else:
+Command
+What it does
+/exit
+Saves the conversation and closes the application cleanly
+/remember [fact]
+Saves a new memory fact for the current character immediately
+/memories
+Prints all currently saved memories for this character to the terminal
+/clear
+Clears the session history but keeps long-term memories intact
+/character [name]
+Switches to a different character without restarting the app
+/help
+Prints all available commands to the terminal
+10. The Full Data Flow — What Connects to What
+This section describes exactly how data moves through the system from the moment the user types a message to the moment the character's reply appears on screen. Understanding this flow means understanding the entire backend.
+Step 1 — User types a message
+The readline interface in index.js captures the text the user typed. Index.js checks if it is a special command. If not, it proceeds to the next step.
+Step 2 — Message is added to history
+Index.js passes the user's text to conversationManager.addUserMessage. ConversationManager adds a new object to its internal messages array with role set to user and content set to the text.
+Step 3 — Full context is assembled
+Index.js calls promptAssembler.assemble and passes it the current persona, the current memories from memoryManager, and the messages array from conversationManager. PromptAssembler builds the complete messages array — system message first, then history, then the new user message — and returns it.
+Step 4 — Groq is called
+Index.js passes the assembled messages array to groqClient.sendMessage. GroqClient sends an HTTP request to the Groq API with the model name, the messages array, the temperature setting and streaming enabled. Groq begins generating a reply.
+Step 5 — Response streams in
+GroqClient receives a stream back from Groq. Index.js loops through that stream. Each iteration of the loop gives one small chunk of text — typically one word or part of a word. Index.js immediately prints that chunk to the terminal without a line break so the words appear to flow continuously. The user sees the reply appearing live, word by word.
+Step 6 — Reply is saved
+When the stream ends, index.js has collected the full reply text. It calls conversationManager.addAssistantMessage with that full text. The messages array now contains the new exchange. It also calls conversationManager.trim to make sure the array does not grow too long.
+Step 7 — History is saved to disk
+Index.js writes the current messages array to a JSON file in the history folder. This means if the app crashes or the terminal closes, the conversation can be reviewed. Note that this is separate from long-term memory — history is the raw log, memory is the curated facts.
+Step 8 — Loop restarts
+Index.js returns to the readline listener and waits for the next input. The loop runs indefinitely until the user types the exit command.
+The golden rule of data flow
+No file in this backend talks to any other file directly except through index.js. The groqClient does not know about personas. The memoryManager does not know about conversations. The personaLoader does not know about Groq. Each file does exactly one job. Index.js is the only file that knows about all the others and orchestrates them. This is what keeps the code clean, testable and easy to change.
+11. The Build Order — Module by Module
+We do not build everything at once. We build one module, test it thoroughly in isolation, confirm it works perfectly, and only then move to the next. This is the order:
+M1
+Project setup and folder structure
+Create the folder. Create all empty files. Install groq-sdk and dotenv. Create the .env file with the API key. Confirm Node.js can run the project without errors.
+M2
+Groq client — raw connection test
+Write groqClient.js. Send one hardcoded test message to Groq with no persona, no history — just a plain hello. Confirm a reply comes back. Confirm streaming works and words appear one at a time in the terminal.
+M3
+Persona loader — character definition
+Create one character JSON file in the personas folder. Write personaLoader.js. Confirm it reads the file and produces a correct system prompt string. Send a test message to Groq with that system prompt and confirm the character replies in the right voice.
+M4
+Conversation manager — session history
+Write conversationManager.js. Confirm it holds messages correctly. Send a multi-turn conversation to Groq and confirm the character remembers what was said earlier in the same session.
+M5
+Memory manager — long term facts
+Write memoryManager.js. Create the memory folder. Test saving and loading facts. Inject memories into the system prompt. Close and reopen the terminal and confirm the character still knows the facts from the previous session.
+M6
+Prompt assembler — full context building
+Write promptAssembler.js. Connect all pieces. The full assembled messages array is now constructed correctly every time from persona, memories and history.
+M7
+Main loop — the complete terminal app
+Write index.js. Connect all modules. Implement the conversation loop. Implement all special commands. Test the full experience end to end — start the app, chat with a character, use the remember command, exit and reopen, confirm memories survived.
+12. What Success Looks Like
+The backend is complete and ready to hand off to a frontend when the following things all work without any issues:
+  You open the terminal and choose a character by name
+  The character greets you in their unique voice based on their persona
+  You have a multi-turn conversation and the character remembers what you said earlier in the session
+  You type the remember command and confirm the fact is saved to the memory file on disk
+  You close the terminal completely and reopen it
+  You choose the same character and they remember the facts from the previous session
+  Responses stream word by word with no delay at the start
+  You switch characters mid-session and the new character responds in their own distinct voice
+  The exit command closes the app cleanly with a goodbye message
+When every single one of those points works reliably, the backend is done. Not before. Every point on that list is a real test — not an assumption.
+Understand it first. Build it second. Rush nothing.
+Every module in this document has exactly one job. Keep it that way.
+
+=== Personal_AI_Chatbot_Blueprint.docx ===
+
+PERSONAL AI CHATBOT
+Project Blueprint
+Complete Design, Architecture & Build Roadmap
+Inspired by: Fantasia — Character AI Chat
+API: Groq (LLaMA 3.3 70B)  |  Platform: React Native (Android)
+Budget: Zero  |  Status: Planning Phase
+1. Project Overview
+This document is the complete blueprint for building a personal AI character chatbot application for Android. The goal is a polished, production-quality app inspired by Fantasia that allows immersive character conversations with long-term memory, custom personas, and no content restrictions — built entirely for free.
+Vision Statement
+A deeply personal AI companion app where characters feel alive — they remember you, grow with you, and respond in ways that feel genuine. Built for one user first, published to others later.
+Core Principles
+Build slowly, build correctly — each element perfected before moving on
+Zero cost to run — free APIs and local storage only
+No content restrictions — full creative freedom using open-source models
+Personal use first — publish to Play Store only when fully polished
+Privacy first — all conversation data stored locally on device
+2. What We Are Building
+A React Native Android application with the following capabilities:
+Feature
+Description
+Priority
+Character chat
+Real-time conversation with AI characters
+Core
+Custom personas
+Create and edit character personalities
+Core
+Long-term memory
+Characters remember facts across sessions
+Core
+Streaming responses
+Text appears word by word like typing
+Core
+Character library
+Browse and switch between multiple characters
+High
+Conversation history
+Full searchable chat history per character
+High
+Image generation
+AI-generated character images
+Later
+Voice input
+Speak to your character
+Later
+Play Store release
+Publish for others to use
+Future
+3. Technology Stack
+Every technology chosen is either free or open-source. No paid services are required for personal use.
+3.1 Frontend — React Native
+React Native allows building a single codebase that runs on Android (and iOS in future). It uses JavaScript and produces a real native app — not a web wrapper.
+Language: JavaScript / TypeScript
+Framework: React Native with Expo (simplifies setup enormously)
+Navigation: React Navigation
+Local storage: AsyncStorage (conversation history, memory facts)
+Database: SQLite via expo-sqlite (structured storage for personas and memories)
+UI components: React Native Paper or NativeWind (Tailwind for React Native)
+3.2 AI API — Groq
+Groq hosts the LLaMA 3.3 70B model and provides a free tier API. It is currently the fastest AI inference service available and requires no credit card to sign up.
+API provider: Groq (groq.com)
+Model: LLaMA 3.3 70B Versatile
+Content filter: None — open-source model, full creative freedom
+Free tier: ~14,400 requests per day, 30 requests per minute
+Context window: 128,000 tokens (enormous — fits large conversation histories)
+API style: OpenAI-compatible (easy to switch providers later if needed)
+Note: The API key must never be hardcoded in the app. Store it in a local config file or device secure storage for personal use. For Play Store release, a backend proxy server will be required.
+3.3 Local Storage — SQLite
+All data lives on the device. No cloud database needed for personal use. SQLite is embedded directly into the app.
+Conversations table: full message history per character
+Memories table: extracted facts about the user per character
+Personas table: character definitions, backstory, personality rules
+Settings table: app preferences, theme, API key
+4. Memory Architecture
+Memory is the single most important system in the app — it is what makes characters feel real. Groq has no memory of its own. Every conversation must be reconstructed and sent with each API call.
+4.1 Three Layers of Memory
+Layer 1 — Short-Term Memory (Context Window)
+The last 20 to 30 messages of the current conversation are included in every API call. This gives the character awareness of the immediate conversation flow.
+Stored: in device SQLite as a message array
+Sent: with every API call as the messages array
+Limit: approximately 8,000 tokens of recent history
+Layer 2 — Long-Term Memory (Fact Store)
+Key facts about the user are extracted and saved permanently. These are injected into the system prompt so the character always remembers important details regardless of how long ago they were mentioned.
+Examples: user's name, occupation, past events shared, emotional moments, preferences
+Stored: in SQLite memories table, linked to each character
+Injected: into system prompt at the start of every API call
+Extraction: either manual tags or a second lightweight AI call to identify facts
+Layer 3 — Persona (Character Definition)
+Each character has a permanent definition file stored locally. This is the most important prompt — it defines everything about who the character is.
+Character name and physical description
+Personality traits (warm, mysterious, playful, etc.)
+Backstory and world context
+Speaking style and tone rules
+Relationship with the user (friend, romantic interest, mentor, etc.)
+Any rules about topics or behaviour
+4.2 How a Single API Call is Assembled
+Every time the user sends a message, the app builds the full prompt package before calling Groq:
+Load persona from SQLite — the system prompt
+Load long-term memories for this character — inject into system prompt
+Load last 20-30 messages from SQLite — the conversation history
+Append the user's new message
+Send the full package to Groq API
+Receive streamed response — display word by word
+Save the new message pair (user + AI) to SQLite
+Run memory extraction — save any new facts learned
+4.3 Memory Extraction Strategy
+After each conversation turn, the app scans for memorable facts. Two approaches:
+Simple approach: keyword detection (user mentions name, age, city, job — save it)
+Advanced approach: send a second small Groq call asking it to extract facts from the message
+Note: The advanced approach costs extra API tokens but produces significantly better memory quality. Recommended once the core app is working.
+5. Prompt Engineering
+The quality of the character experience is entirely determined by the system prompt. This is not code — it is writing. The best character AI apps invest heavily in this.
+5.1 System Prompt Structure
+The system prompt sent to Groq follows this structure every time:
+[PERSONA BLOCK]
+You are {character_name}. {backstory}. Your personality is {traits}. You speak in {tone}. Your relationship with the user is {relationship}.
+
+[MEMORY BLOCK]
+Things you remember about the user:
+- {memory_fact_1}
+- {memory_fact_2}
+- {memory_fact_n}
+
+[RULES BLOCK]
+Always stay in character. Never break the fourth wall. Respond naturally and emotionally. Remember previous events in this conversation.
+5.2 Tips for Writing Great Personas
+Be specific — vague personalities produce vague responses
+Give the character opinions and preferences — makes them feel alive
+Define how they react emotionally — do they get jealous, excited, nervous?
+Include speech quirks — catchphrases, how they address the user
+Describe their relationship arc — how do they feel about the user today?
+Set boundaries if needed — what topics do they avoid or embrace?
+6. App Screens & Navigation
+Screen
+Purpose
+Key Components
+Home / Character List
+Browse all created characters
+Character cards, create button, search
+Chat Screen
+Main conversation interface
+Message bubbles, input bar, streaming text
+Character Creator
+Build a new character persona
+Form fields, personality sliders, avatar
+Character Profile
+View and edit existing character
+Bio, memory log, relationship status
+Memory Viewer
+See what the character remembers
+Fact list, add/delete/edit memories
+Settings
+App preferences and API config
+API key input, theme, notification prefs
+7. Build Phases
+Each phase is a complete, working piece of the app. Nothing moves forward until the current phase is perfect.
+Phase 1
+Project Setup & Basic Chat
+Install React Native with Expo. Set up project structure. Connect to Groq API. Build a simple text input and response display. No memory, no persona — just raw chat working correctly.
+Phase 2
+Persona System
+Build the character creator screen. Store personas in SQLite. Inject persona into every API call as system prompt. Test that different characters feel genuinely different in conversation.
+Phase 3
+Short-Term Memory
+Store conversation history in SQLite per character. Send last 20 messages with every API call. Characters now remember what was said earlier in the same conversation.
+Phase 4
+Streaming Responses
+Implement token streaming so text appears word by word. This is the single biggest UX improvement. Makes conversations feel live and real.
+Phase 5
+Long-Term Memory
+Build the memory extraction system. Store facts in SQLite memories table. Inject memories into system prompt. Characters now remember the user across sessions.
+Phase 6
+Character Library UI
+Build the home screen with character cards. Profile screens, edit persona, view memory log. The app starts to feel like a real product.
+Phase 7
+Polish & UX
+Animations, transitions, dark mode, typography. Error handling, offline states, loading indicators. Make every interaction feel smooth and intentional.
+Phase 8
+Play Store Preparation
+Add a backend proxy to protect the API key. Age gate and content warnings. Privacy policy. App icon and store listing. Submit for review.
+8. Project File Structure
+my-chatbot-app/
+├── src/
+│   ├── screens/
+│   │   ├── HomeScreen.js          ← character list
+│   │   ├── ChatScreen.js          ← main chat UI
+│   │   ├── CharacterCreator.js    ← build new persona
+│   │   ├── CharacterProfile.js    ← view/edit character
+│   │   ├── MemoryViewer.js        ← memory management
+│   │   └── SettingsScreen.js      ← API key, prefs
+│   ├── components/
+│   │   ├── MessageBubble.js       ← chat message UI
+│   │   ├── CharacterCard.js       ← home screen card
+│   │   └── StreamingText.js       ← animated response
+│   ├── services/
+│   │   ├── groqService.js         ← Groq API calls
+│   │   ├── promptAssembler.js     ← build system prompt
+│   │   └── memoryExtractor.js     ← extract facts
+│   ├── database/
+│   │   ├── db.js                  ← SQLite setup
+│   │   ├── conversationsDB.js     ← message CRUD
+│   │   ├── memoriesDB.js          ← memory CRUD
+│   │   └── personasDB.js          ← persona CRUD
+│   └── utils/
+│       └── constants.js           ← shared config
+├── app.json
+└── App.js
+9. Known Limitations & How to Handle Them
+Limitation
+Impact
+Solution
+Groq rate limit
+30 requests/min — fine for personal use
+Show typing indicator while waiting
+Context window limit
+Very long chats lose early context
+Summarise old messages into memory digest
+No image generation (free)
+Characters have no visual art
+Use static avatars from free asset sites
+API key exposure risk
+Key in app code can be stolen
+Use secure device storage, proxy for Play Store
+No real-time sync
+Data lives on one device only
+Export/import feature in settings
+Model quality vs GPT-4o
+LLaMA 3.3 is slightly less nuanced
+Strong persona prompts compensate greatly
+10. Play Store Release Considerations
+When the app is ready to publish, additional steps are required beyond personal use:
+Backend proxy server to hide the API key from the APK
+User authentication so each person has their own account and data
+Age verification gate — users must confirm they are 18+
+Content warning on first launch
+Privacy policy explaining data handling
+Terms of service document
+App icon, screenshots, and Play Store listing copy
+Google Play mature content program enrollment for adult content
+Note: Google Play allows adult content (excluding illegal material) under their restricted content program. Enrollment requires identity verification and agreement to their policies.
+11. Development Tools Needed
+Tool
+Purpose
+Cost
+Node.js
+Required to run React Native / Expo
+Free
+Expo Go app
+Test the app on your real Android phone
+Free
+VS Code
+Code editor
+Free
+Groq account
+AI API access
+Free
+Android Studio
+Optional — needed only for final APK build
+Free
+Git
+Version control — save your progress
+Free
+12. Immediate Next Steps
+When ready to begin, follow this order:
+Sign up at groq.com and get a free API key
+Install Node.js on your development machine
+Install Expo CLI: npm install -g expo-cli
+Create new project: npx create-expo-app my-chatbot
+Install Expo Go on your Android phone for live testing
+Build Phase 1 — get a simple chat working with Groq
+Only move to Phase 2 when Phase 1 feels perfect
+Note: There is no rush. Every phase deserves full attention. A slow, careful build produces a far better result than rushing to features before the foundation is solid.
+Build it right. Build it once.
+This document will be updated as each phase is completed.
+
+=== Complete Backend Workflow.jam ===
+
+JAM is a zip containing: ['canvas.fig', 'thumbnail.png', 'meta.json', 'images/']
